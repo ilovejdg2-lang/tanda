@@ -1,6 +1,8 @@
 #![no_std]
 
-use soroban_sdk::{contracterror, contracttype, Address, Map, Vec};
+use soroban_sdk::{
+    contract, contracterror, contractimpl, contracttype, Address, Env, Map, Vec,
+};
 
 /// Persistent storage keys. All contract state lives in persistent storage
 /// so balances and round progress survive ledger archival windows.
@@ -60,17 +62,92 @@ pub enum Error {
     Overflow = 14,
 }
 
-use soroban_sdk::{contract, contractimpl, Env};
-
 /// Neutral vault for a rotating savings group.
+/// Funds move only through contribute, payout, and refund_round.
 #[contract]
 pub struct TandaContract;
 
+fn empty_paid(env: &Env, members: &Vec<Address>) -> Map<Address, bool> {
+    let mut paid = Map::new(env);
+    for member in members.iter() {
+        paid.set(member, false);
+    }
+    paid
+}
+
+fn has_duplicates(members: &Vec<Address>) -> bool {
+    let len = members.len();
+    let mut i = 0;
+    while i < len {
+        let Some(left) = members.get(i) else {
+            return true;
+        };
+        let mut j = i + 1;
+        while j < len {
+            let Some(right) = members.get(j) else {
+                return true;
+            };
+            if left == right {
+                return true;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    false
+}
+
 #[contractimpl]
 impl TandaContract {
-    /// Placeholder kept only until initialization lands in the next commit.
-    pub fn version(_env: Env) -> u32 {
-        1
+    /// Create the tanda once. Members must be unique, at least two,
+    /// and the contribution must be strictly positive.
+    pub fn init(
+        env: Env,
+        token: Address,
+        members: Vec<Address>,
+        contribution: i128,
+        round_secs: u64,
+    ) -> Result<(), Error> {
+        if env.storage().persistent().has(&DataKey::Config) {
+            return Err(Error::AlreadyInitialized);
+        }
+        if members.len() < 2 {
+            return Err(Error::InvalidMembers);
+        }
+        if has_duplicates(&members) {
+            return Err(Error::DuplicateMember);
+        }
+        if contribution <= 0 {
+            return Err(Error::InvalidContribution);
+        }
+        if round_secs == 0 {
+            return Err(Error::InvalidRoundDuration);
+        }
+
+        let deadline = env
+            .ledger()
+            .timestamp()
+            .checked_add(round_secs)
+            .ok_or(Error::Overflow)?;
+
+        let config = Config {
+            token,
+            contribution,
+            round_secs,
+            members: members.clone(),
+        };
+        let round = Round {
+            index: 0,
+            deadline,
+            paid: empty_paid(&env, &members),
+        };
+
+        env.storage().persistent().set(&DataKey::Config, &config);
+        env.storage().persistent().set(&DataKey::Round, &round);
+        env.storage()
+            .persistent()
+            .set(&DataKey::Status, &Status::Active);
+        Ok(())
     }
 }
 
