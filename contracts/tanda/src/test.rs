@@ -151,3 +151,37 @@ fn full_cycle_of_n_rounds_ends_completed() {
     let err = c.try_contribute(&f.members[0]);
     assert_eq!(err, Err(Ok(Error::NotActive)));
 }
+
+#[test]
+fn expired_incomplete_round_refunds_exact_contributions() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    let t = token(&f);
+
+    let before0 = t.balance(&f.members[0]);
+    let before1 = t.balance(&f.members[1]);
+    let before2 = t.balance(&f.members[2]);
+
+    c.contribute(&f.members[0]);
+    c.contribute(&f.members[1]);
+    assert_eq!(pot(&f), f.contribution * 2);
+
+    f.env.ledger().with_mut(|ledger| {
+        ledger.timestamp += f.round_secs + 1;
+    });
+
+    c.refund_round();
+
+    assert_eq!(t.balance(&f.members[0]), before0);
+    assert_eq!(t.balance(&f.members[1]), before1);
+    assert_eq!(t.balance(&f.members[2]), before2);
+    assert_eq!(pot(&f), 0);
+
+    let round = c.get_round();
+    assert_eq!(round.index, 0);
+    assert_eq!(round.deadline, 1_700_000_000 + f.round_secs + 1 + f.round_secs);
+    assert!(!c.has_paid(&f.members[0]));
+    assert!(!c.has_paid(&f.members[1]));
+    assert_eq!(c.get_status(), Status::Active);
+}
