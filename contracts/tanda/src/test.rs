@@ -335,3 +335,36 @@ fn second_init_fails_and_keeps_original_rules() {
     assert_eq!(c.get_config(), config_before);
     assert_eq!(c.get_config().contribution, f.contribution);
 }
+
+#[test]
+fn failed_attempts_leave_the_contract_balance_unchanged() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    c.contribute(&f.members[0]);
+    let locked = pot(&f);
+    assert_eq!(locked, f.contribution);
+
+    let stranger = Address::generate(&f.env);
+    assert_eq!(c.try_contribute(&stranger), Err(Ok(Error::NotMember)));
+    assert_eq!(pot(&f), locked);
+
+    assert_eq!(c.try_contribute(&f.members[0]), Err(Ok(Error::AlreadyPaid)));
+    assert_eq!(pot(&f), locked);
+
+    assert_eq!(c.try_payout(), Err(Ok(Error::NotAllPaid)));
+    assert_eq!(pot(&f), locked);
+
+    assert_eq!(c.try_refund_round(), Err(Ok(Error::NotExpired)));
+    assert_eq!(pot(&f), locked);
+
+    let reinit = c.try_init(
+        &f.token_id,
+        &vec![&f.env, f.members[1].clone(), f.members[2].clone()],
+        &50,
+        &10,
+    );
+    assert_eq!(reinit, Err(Ok(Error::AlreadyInitialized)));
+    assert_eq!(pot(&f), locked);
+    assert_eq!(c.pot_balance(), locked);
+}
