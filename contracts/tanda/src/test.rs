@@ -252,3 +252,18 @@ fn payout_before_everyone_paid_fails() {
     assert_eq!(pot(&f), before);
     assert_eq!(c.get_round().index, 0);
 }
+
+#[test]
+fn refund_before_deadline_fails() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    c.contribute(&f.members[0]);
+    let before = pot(&f);
+    let balance_before = token(&f).balance(&f.members[0]);
+
+    let err = c.try_refund_round();
+    assert_eq!(err, Err(Ok(Error::NotExpired)));
+    assert_eq!(pot(&f), before);
+    assert_eq!(token(&f).balance(&f.members[0]), balance_before);
+}
