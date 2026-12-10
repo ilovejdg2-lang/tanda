@@ -6,6 +6,7 @@ Cargo.lock.bak
 
 # Node
 node_modules/
+scripts/package-lock.json
 frontend/dist/
 frontend/.vite/
 npm-debug.log*
