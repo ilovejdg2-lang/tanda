@@ -309,3 +309,29 @@ fn contribute_without_prior_approve_fails() {
     assert_eq!(pot(&f), before);
     assert_eq!(token(&f).balance(&f.members[0]), balance_before);
 }
+
+#[test]
+fn second_init_fails_and_keeps_original_rules() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    c.contribute(&f.members[0]);
+    let before = pot(&f);
+    let config_before = c.get_config();
+
+    let err = c.try_init(
+        &f.token_id,
+        &vec![
+            &f.env,
+            f.members[0].clone(),
+            f.members[1].clone(),
+            f.members[2].clone(),
+        ],
+        &(f.contribution * 9),
+        &f.round_secs,
+    );
+    assert_eq!(err, Err(Ok(Error::AlreadyInitialized)));
+    assert_eq!(pot(&f), before);
+    assert_eq!(c.get_config(), config_before);
+    assert_eq!(c.get_config().contribution, f.contribution);
+}
