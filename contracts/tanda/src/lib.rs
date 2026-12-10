@@ -369,6 +369,30 @@ impl TandaContract {
         .publish(&env);
         Ok(())
     }
+
+    pub fn get_config(env: Env) -> Result<Config, Error> {
+        load_config(&env)
+    }
+
+    pub fn get_round(env: Env) -> Result<Round, Error> {
+        load_round(&env)
+    }
+
+    pub fn get_status(env: Env) -> Result<Status, Error> {
+        load_status(&env)
+    }
+
+    pub fn has_paid(env: Env, member: Address) -> Result<bool, Error> {
+        let round = load_round(&env)?;
+        Ok(has_paid_round(&round, &member))
+    }
+
+    /// Live token balance held by this contract.
+    pub fn pot_balance(env: Env) -> Result<i128, Error> {
+        let config = load_config(&env)?;
+        let client = token::Client::new(&env, &config.token);
+        Ok(client.balance(&env.current_contract_address()))
+    }
 }
 
 #[cfg(test)]
