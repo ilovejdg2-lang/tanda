@@ -145,7 +145,10 @@ fn full_cycle_of_n_rounds_ends_completed() {
     // Each member paid 3 times and received the pot once.
     let pot_amount = f.contribution * 3;
     for (i, member) in f.members.iter().enumerate() {
-        assert_eq!(t.balance(member), starts[i] - f.contribution * 3 + pot_amount);
+        assert_eq!(
+            t.balance(member),
+            starts[i] - f.contribution * 3 + pot_amount
+        );
     }
 
     let err = c.try_contribute(&f.members[0]);
@@ -180,7 +183,10 @@ fn expired_incomplete_round_refunds_exact_contributions() {
 
     let round = c.get_round();
     assert_eq!(round.index, 0);
-    assert_eq!(round.deadline, 1_700_000_000 + f.round_secs + 1 + f.round_secs);
+    assert_eq!(
+        round.deadline,
+        1_700_000_000 + f.round_secs + 1 + f.round_secs
+    );
     assert!(!c.has_paid(&f.members[0]));
     assert!(!c.has_paid(&f.members[1]));
     assert_eq!(c.get_status(), Status::Active);

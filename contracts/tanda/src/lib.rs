@@ -296,10 +296,7 @@ impl TandaContract {
             return Err(Error::NotAllPaid);
         }
 
-        let beneficiary = config
-            .members
-            .get(round.index)
-            .ok_or(Error::NotActive)?;
+        let beneficiary = config.members.get(round.index).ok_or(Error::NotActive)?;
         let count = config.members.len() as i128;
         let amount = config
             .contribution
