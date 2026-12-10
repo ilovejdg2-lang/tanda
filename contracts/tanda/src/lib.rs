@@ -265,13 +265,14 @@ impl TandaContract {
             return Err(Error::AlreadyPaid);
         }
 
+        // Effects before interactions: a failed pull reverts the whole transaction.
+        round.paid.set(member.clone(), true);
+        env.storage().persistent().set(&DataKey::Round, &round);
+
         // Spender is this contract. The member authorizes only the approved amount.
         let vault = env.current_contract_address();
         let client = token::Client::new(&env, &config.token);
         client.transfer_from(&vault, &member, &vault, &config.contribution);
-
-        round.paid.set(member.clone(), true);
-        env.storage().persistent().set(&DataKey::Round, &round);
 
         Contributed {
             member,
@@ -303,17 +304,8 @@ impl TandaContract {
             .checked_mul(count)
             .ok_or(Error::Overflow)?;
 
-        let vault = env.current_contract_address();
-        let client = token::Client::new(&env, &config.token);
-        client.transfer(&vault, &beneficiary, &amount);
-
-        PaidOut {
-            beneficiary,
-            round: round.index,
-            amount,
-        }
-        .publish(&env);
-
+        // Close this round before transferring so it cannot be paid twice.
+        let paid_round = round.index;
         let next_index = round.index.checked_add(1).ok_or(Error::Overflow)?;
         if next_index >= config.members.len() {
             env.storage()
@@ -332,6 +324,17 @@ impl TandaContract {
             };
             env.storage().persistent().set(&DataKey::Round, &next);
         }
+
+        let vault = env.current_contract_address();
+        let client = token::Client::new(&env, &config.token);
+        client.transfer(&vault, &beneficiary, &amount);
+
+        PaidOut {
+            beneficiary,
+            round: paid_round,
+            amount,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -352,14 +355,10 @@ impl TandaContract {
             return Err(Error::RoundStillFunded);
         }
 
-        let vault = env.current_contract_address();
-        let client = token::Client::new(&env, &config.token);
         let mut refunded_total: i128 = 0;
         let mut members_refunded: u32 = 0;
-
         for member in config.members.iter() {
             if has_paid_round(&round, &member) {
-                client.transfer(&vault, &member, &config.contribution);
                 refunded_total = refunded_total
                     .checked_add(config.contribution)
                     .ok_or(Error::Overflow)?;
@@ -367,6 +366,7 @@ impl TandaContract {
             }
         }
 
+        // Reset the round before returning funds so the same deposits cannot be refunded twice.
         let deadline = env
             .ledger()
             .timestamp()
@@ -378,6 +378,14 @@ impl TandaContract {
             paid: empty_paid(&env, &config.members),
         };
         env.storage().persistent().set(&DataKey::Round, &reset);
+
+        let vault = env.current_contract_address();
+        let client = token::Client::new(&env, &config.token);
+        for member in config.members.iter() {
+            if has_paid_round(&round, &member) {
+                client.transfer(&vault, &member, &config.contribution);
+            }
+        }
 
         Refunded {
             round: round.index,
