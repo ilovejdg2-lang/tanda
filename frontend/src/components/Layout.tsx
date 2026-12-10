@@ -11,7 +11,7 @@ export function Layout() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-border/80 bg-bg/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <NavLink to="/" className="flex items-center gap-2">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/15 text-primary">
               <ShieldCheck className="h-5 w-5" aria-hidden />
@@ -24,7 +24,7 @@ export function Layout() {
                 key={link.to}
                 to={link.to}
                 className={({ isActive }) =>
-                  `rounded-xl px-3 py-2 text-sm ${
+                  `inline-flex min-h-11 items-center whitespace-nowrap rounded-xl px-2.5 py-2 text-sm sm:px-3 ${
                     isActive ? "bg-surface-2 font-semibold text-ink" : "text-muted hover:text-ink"
                   }`
                 }
