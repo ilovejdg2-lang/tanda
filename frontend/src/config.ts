@@ -1,6 +1,10 @@
 export const config = {
-  contractId: import.meta.env.VITE_CONTRACT_ID || "",
-  tokenId: import.meta.env.VITE_TOKEN_ID || "",
+  contractId:
+    import.meta.env.VITE_CONTRACT_ID ||
+    "CAVJIY7TDKHMFMF7MMIWVIUTRKKN4FTNWGIXOPX2BUDJZRGWBYGLX3OU",
+  tokenId:
+    import.meta.env.VITE_TOKEN_ID ||
+    "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   rpcUrl: import.meta.env.VITE_RPC_URL || "https://soroban-testnet.stellar.org",
   networkPassphrase:
     import.meta.env.VITE_NETWORK_PASSPHRASE || "Test SDF Network ; September 2015",
