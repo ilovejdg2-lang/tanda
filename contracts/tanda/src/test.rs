@@ -267,3 +267,18 @@ fn refund_before_deadline_fails() {
     assert_eq!(pot(&f), before);
     assert_eq!(token(&f).balance(&f.members[0]), balance_before);
 }
+
+#[test]
+fn double_contribute_in_the_same_round_fails() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    c.contribute(&f.members[0]);
+    let before = pot(&f);
+    let balance_before = token(&f).balance(&f.members[0]);
+
+    let err = c.try_contribute(&f.members[0]);
+    assert_eq!(err, Err(Ok(Error::AlreadyPaid)));
+    assert_eq!(pot(&f), before);
+    assert_eq!(token(&f).balance(&f.members[0]), balance_before);
+}
