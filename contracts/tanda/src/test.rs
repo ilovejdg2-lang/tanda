@@ -185,3 +185,25 @@ fn expired_incomplete_round_refunds_exact_contributions() {
     assert!(!c.has_paid(&f.members[1]));
     assert_eq!(c.get_status(), Status::Active);
 }
+
+#[test]
+fn stranger_cannot_contribute() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    c.contribute(&f.members[0]);
+    let before = pot(&f);
+
+    let stranger = Address::generate(&f.env);
+    StellarAssetClient::new(&f.env, &f.token_id).mint(&stranger, &10_000);
+    token(&f).approve(
+        &stranger,
+        &f.contract_id,
+        &(f.contribution * 3),
+        &(f.env.ledger().sequence() + 10_000),
+    );
+
+    let err = c.try_contribute(&stranger);
+    assert_eq!(err, Err(Ok(Error::NotMember)));
+    assert_eq!(pot(&f), before);
+}
