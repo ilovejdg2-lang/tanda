@@ -282,3 +282,30 @@ fn double_contribute_in_the_same_round_fails() {
     assert_eq!(pot(&f), before);
     assert_eq!(token(&f).balance(&f.members[0]), balance_before);
 }
+
+#[test]
+fn contribute_without_prior_approve_fails() {
+    let f = setup();
+    let c = client(&f);
+    let before = pot(&f);
+    let balance_before = token(&f).balance(&f.members[0]);
+
+    // No allowance was granted, so transfer_from must reject the pull.
+    let err = c.try_contribute(&f.members[0]);
+    assert!(err.is_err());
+    assert_eq!(pot(&f), before);
+    assert_eq!(token(&f).balance(&f.members[0]), balance_before);
+    assert!(!c.has_paid(&f.members[0]));
+
+    // An allowance smaller than the contribution is also insufficient.
+    token(&f).approve(
+        &f.members[0],
+        &f.contract_id,
+        &(f.contribution - 1),
+        &(f.env.ledger().sequence() + 10_000),
+    );
+    let short = c.try_contribute(&f.members[0]);
+    assert!(short.is_err());
+    assert_eq!(pot(&f), before);
+    assert_eq!(token(&f).balance(&f.members[0]), balance_before);
+}
