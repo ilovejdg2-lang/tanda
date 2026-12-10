@@ -73,6 +73,16 @@ pub struct Contributed {
     pub amount: i128,
 }
 
+/// Emitted after the pot is paid to the beneficiary of the round.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaidOut {
+    #[topic]
+    pub beneficiary: Address,
+    pub round: u32,
+    pub amount: i128,
+}
+
 /// Neutral vault for a rotating savings group.
 /// Funds move only through contribute, payout, and refund_round.
 #[contract]
@@ -110,6 +120,15 @@ fn is_member(members: &Vec<Address>, member: &Address) -> bool {
 
 fn has_paid_round(round: &Round, member: &Address) -> bool {
     round.paid.get(member.clone()).unwrap_or(false)
+}
+
+fn all_paid(members: &Vec<Address>, round: &Round) -> bool {
+    for member in members.iter() {
+        if !has_paid_round(round, &member) {
+            return false;
+        }
+    }
+    true
 }
 
 fn empty_paid(env: &Env, members: &Vec<Address>) -> Map<Address, bool> {
@@ -231,6 +250,61 @@ impl TandaContract {
             amount: config.contribution,
         }
         .publish(&env);
+        Ok(())
+    }
+
+    /// Anyone may trigger settlement, but the pot moves only when every
+    /// member has contributed. Pays members[round.index] and advances.
+    pub fn payout(env: Env) -> Result<(), Error> {
+        if load_status(&env)? != Status::Active {
+            return Err(Error::NotActive);
+        }
+
+        let config = load_config(&env)?;
+        let round = load_round(&env)?;
+        if !all_paid(&config.members, &round) {
+            return Err(Error::NotAllPaid);
+        }
+
+        let beneficiary = config
+            .members
+            .get(round.index)
+            .ok_or(Error::NotActive)?;
+        let count = config.members.len() as i128;
+        let amount = config
+            .contribution
+            .checked_mul(count)
+            .ok_or(Error::Overflow)?;
+
+        let vault = env.current_contract_address();
+        let client = token::Client::new(&env, &config.token);
+        client.transfer(&vault, &beneficiary, &amount);
+
+        PaidOut {
+            beneficiary,
+            round: round.index,
+            amount,
+        }
+        .publish(&env);
+
+        let next_index = round.index.checked_add(1).ok_or(Error::Overflow)?;
+        if next_index >= config.members.len() {
+            env.storage()
+                .persistent()
+                .set(&DataKey::Status, &Status::Completed);
+        } else {
+            let deadline = env
+                .ledger()
+                .timestamp()
+                .checked_add(config.round_secs)
+                .ok_or(Error::Overflow)?;
+            let next = Round {
+                index: next_index,
+                deadline,
+                paid: empty_paid(&env, &config.members),
+            };
+            env.storage().persistent().set(&DataKey::Round, &next);
+        }
         Ok(())
     }
 }
