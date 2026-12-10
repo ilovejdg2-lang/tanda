@@ -1,7 +1,7 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, Address, Env, Map, Vec,
+    contract, contracterror, contractimpl, contracttype, token, Address, Env, Map, Vec,
 };
 
 /// Persistent storage keys. All contract state lives in persistent storage
@@ -66,6 +66,40 @@ pub enum Error {
 /// Funds move only through contribute, payout, and refund_round.
 #[contract]
 pub struct TandaContract;
+
+fn load_config(env: &Env) -> Result<Config, Error> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Config)
+        .ok_or(Error::NotInitialized)
+}
+
+fn load_round(env: &Env) -> Result<Round, Error> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Round)
+        .ok_or(Error::NotInitialized)
+}
+
+fn load_status(env: &Env) -> Result<Status, Error> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Status)
+        .ok_or(Error::NotInitialized)
+}
+
+fn is_member(members: &Vec<Address>, member: &Address) -> bool {
+    for candidate in members.iter() {
+        if candidate == *member {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_paid_round(round: &Round, member: &Address) -> bool {
+    round.paid.get(member.clone()).unwrap_or(false)
+}
 
 fn empty_paid(env: &Env, members: &Vec<Address>) -> Map<Address, bool> {
     let mut paid = Map::new(env);
@@ -147,6 +181,38 @@ impl TandaContract {
         env.storage()
             .persistent()
             .set(&DataKey::Status, &Status::Active);
+        Ok(())
+    }
+
+    /// Pull the exact contribution from a member who previously approved
+    /// this contract as spender. The member must authorize the call.
+    pub fn contribute(env: Env, member: Address) -> Result<(), Error> {
+        member.require_auth();
+
+        if load_status(&env)? != Status::Active {
+            return Err(Error::NotActive);
+        }
+
+        let config = load_config(&env)?;
+        if !is_member(&config.members, &member) {
+            return Err(Error::NotMember);
+        }
+
+        let mut round = load_round(&env)?;
+        if env.ledger().timestamp() > round.deadline {
+            return Err(Error::RoundExpired);
+        }
+        if has_paid_round(&round, &member) {
+            return Err(Error::AlreadyPaid);
+        }
+
+        // Spender is this contract. The member authorizes only the approved amount.
+        let vault = env.current_contract_address();
+        let client = token::Client::new(&env, &config.token);
+        client.transfer_from(&vault, &member, &vault, &config.contribution);
+
+        round.paid.set(member, true);
+        env.storage().persistent().set(&DataKey::Round, &round);
         Ok(())
     }
 }
