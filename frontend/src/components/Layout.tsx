@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
+import { config } from "../config";
 
 const links = [
   { to: "/", label: "Inicio" },
@@ -38,8 +39,24 @@ export function Layout() {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
         <Outlet />
       </main>
-      <footer className="mx-auto max-w-6xl px-4 pb-8 text-sm text-muted sm:px-6">
-        Caja neutral en Stellar Testnet. Nadie, ni el organizador, puede retirar el pozo fuera de las reglas.
+      <footer className="mx-auto flex max-w-6xl flex-col gap-2 px-4 pb-8 text-sm text-muted sm:px-6">
+        <p>Caja neutral en Stellar Testnet. Nadie, ni el organizador, puede retirar el pozo fuera de las reglas.</p>
+        <p className="flex flex-wrap gap-x-4 gap-y-2">
+          <a className="text-info hover:underline" href="https://github.com/ilovejdg2-lang/tanda" target="_blank" rel="noreferrer">
+            Repositorio
+          </a>
+          {config.contractId ? (
+            <a
+              className="text-info hover:underline"
+              href={config.explorerContract(config.contractId)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Contrato en Stellar Expert
+            </a>
+          ) : null}
+          <span>Testnet — sin valor real</span>
+        </p>
       </footer>
     </div>
   );
