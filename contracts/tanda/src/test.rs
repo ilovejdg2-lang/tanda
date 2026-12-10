@@ -237,3 +237,18 @@ fn contribute_on_behalf_of_another_member_without_signature_fails() {
     assert!(unsigned.is_err());
     assert_eq!(pot(&f), before);
 }
+
+#[test]
+fn payout_before_everyone_paid_fails() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    c.contribute(&f.members[0]);
+    c.contribute(&f.members[1]);
+    let before = pot(&f);
+
+    let err = c.try_payout();
+    assert_eq!(err, Err(Ok(Error::NotAllPaid)));
+    assert_eq!(pot(&f), before);
+    assert_eq!(c.get_round().index, 0);
+}
