@@ -1,7 +1,8 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, token, Address, Env, Map, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, Env, Map,
+    Vec,
 };
 
 /// Persistent storage keys. All contract state lives in persistent storage
@@ -60,6 +61,16 @@ pub enum Error {
     NotActive = 12,
     RoundStillFunded = 13,
     Overflow = 14,
+}
+
+/// Emitted after a member contribution is pulled into the vault.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Contributed {
+    #[topic]
+    pub member: Address,
+    pub round: u32,
+    pub amount: i128,
 }
 
 /// Neutral vault for a rotating savings group.
@@ -211,8 +222,15 @@ impl TandaContract {
         let client = token::Client::new(&env, &config.token);
         client.transfer_from(&vault, &member, &vault, &config.contribution);
 
-        round.paid.set(member, true);
+        round.paid.set(member.clone(), true);
         env.storage().persistent().set(&DataKey::Round, &round);
+
+        Contributed {
+            member,
+            round: round.index,
+            amount: config.contribution,
+        }
+        .publish(&env);
         Ok(())
     }
 }
