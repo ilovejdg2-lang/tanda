@@ -1,0 +1,34 @@
+# Rust
+target/
+**/target/
+**/*.rs.bk
+Cargo.lock.bak
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Env secrets stay local; public testnet IDs live in frontend/.env
+.env.local
+.env.*.local
+frontend/.env.local
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Stellar local identities and caches
+.stellar/
+*.pem
+
+# Build artifacts
+*.wasm
+dist/
+coverage/
