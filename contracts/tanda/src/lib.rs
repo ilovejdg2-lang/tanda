@@ -83,6 +83,16 @@ pub struct PaidOut {
     pub amount: i128,
 }
 
+/// Emitted after an incomplete expired round returns contributions.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Refunded {
+    #[topic]
+    pub round: u32,
+    pub amount: i128,
+    pub members_refunded: u32,
+}
+
 /// Neutral vault for a rotating savings group.
 /// Funds move only through contribute, payout, and refund_round.
 #[contract]
@@ -305,6 +315,58 @@ impl TandaContract {
             };
             env.storage().persistent().set(&DataKey::Round, &next);
         }
+        Ok(())
+    }
+
+    /// If the deadline passed and the round is incomplete, return the
+    /// contribution to every member who paid, then reopen the same round.
+    pub fn refund_round(env: Env) -> Result<(), Error> {
+        if load_status(&env)? != Status::Active {
+            return Err(Error::NotActive);
+        }
+
+        let config = load_config(&env)?;
+        let round = load_round(&env)?;
+        if env.ledger().timestamp() <= round.deadline {
+            return Err(Error::NotExpired);
+        }
+        if all_paid(&config.members, &round) {
+            return Err(Error::RoundStillFunded);
+        }
+
+        let vault = env.current_contract_address();
+        let client = token::Client::new(&env, &config.token);
+        let mut refunded_total: i128 = 0;
+        let mut members_refunded: u32 = 0;
+
+        for member in config.members.iter() {
+            if has_paid_round(&round, &member) {
+                client.transfer(&vault, &member, &config.contribution);
+                refunded_total = refunded_total
+                    .checked_add(config.contribution)
+                    .ok_or(Error::Overflow)?;
+                members_refunded = members_refunded.checked_add(1).ok_or(Error::Overflow)?;
+            }
+        }
+
+        let deadline = env
+            .ledger()
+            .timestamp()
+            .checked_add(config.round_secs)
+            .ok_or(Error::Overflow)?;
+        let reset = Round {
+            index: round.index,
+            deadline,
+            paid: empty_paid(&env, &config.members),
+        };
+        env.storage().persistent().set(&DataKey::Round, &reset);
+
+        Refunded {
+            round: round.index,
+            amount: refunded_total,
+            members_refunded,
+        }
+        .publish(&env);
         Ok(())
     }
 }
