@@ -1,8 +1,8 @@
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    vec, Address, Env,
+    vec, Address, Env, IntoVal,
 };
 
 struct Fixture {
@@ -205,5 +205,35 @@ fn stranger_cannot_contribute() {
 
     let err = c.try_contribute(&stranger);
     assert_eq!(err, Err(Ok(Error::NotMember)));
+    assert_eq!(pot(&f), before);
+}
+
+#[test]
+fn contribute_on_behalf_of_another_member_without_signature_fails() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    let before = pot(&f);
+
+    // Another member signs, but the contribution is requested for members[0].
+    let result = c
+        .mock_auths(&[MockAuth {
+            address: &f.members[1],
+            invoke: &MockAuthInvoke {
+                contract: &f.contract_id,
+                fn_name: "contribute",
+                args: (f.members[0].clone(),).into_val(&f.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_contribute(&f.members[0]);
+
+    assert!(result.is_err());
+    assert_eq!(pot(&f), before);
+    assert!(!c.has_paid(&f.members[0]));
+
+    // A call with no authorization at all must also fail.
+    let unsigned = c.mock_auths(&[]).try_contribute(&f.members[0]);
+    assert!(unsigned.is_err());
     assert_eq!(pot(&f), before);
 }
