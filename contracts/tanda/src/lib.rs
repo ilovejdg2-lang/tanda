@@ -98,6 +98,23 @@ pub struct Refunded {
 #[contract]
 pub struct TandaContract;
 
+/// ~30 days of ledgers, refreshed whenever remaining TTL drops under ~1 day.
+const TTL_THRESHOLD: u32 = 17_280;
+const TTL_EXTEND_TO: u32 = 518_400;
+
+fn bump_ttl(env: &Env) {
+    let storage = env.storage().persistent();
+    if storage.has(&DataKey::Config) {
+        storage.extend_ttl(&DataKey::Config, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+    if storage.has(&DataKey::Round) {
+        storage.extend_ttl(&DataKey::Round, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+    if storage.has(&DataKey::Status) {
+        storage.extend_ttl(&DataKey::Status, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 fn load_config(env: &Env) -> Result<Config, Error> {
     env.storage()
         .persistent()
@@ -221,6 +238,7 @@ impl TandaContract {
         env.storage()
             .persistent()
             .set(&DataKey::Status, &Status::Active);
+        bump_ttl(&env);
         Ok(())
     }
 
@@ -228,6 +246,7 @@ impl TandaContract {
     /// this contract as spender. The member must authorize the call.
     pub fn contribute(env: Env, member: Address) -> Result<(), Error> {
         member.require_auth();
+        bump_ttl(&env);
 
         if load_status(&env)? != Status::Active {
             return Err(Error::NotActive);
@@ -266,6 +285,7 @@ impl TandaContract {
     /// Anyone may trigger settlement, but the pot moves only when every
     /// member has contributed. Pays members[round.index] and advances.
     pub fn payout(env: Env) -> Result<(), Error> {
+        bump_ttl(&env);
         if load_status(&env)? != Status::Active {
             return Err(Error::NotActive);
         }
@@ -321,6 +341,7 @@ impl TandaContract {
     /// If the deadline passed and the round is incomplete, return the
     /// contribution to every member who paid, then reopen the same round.
     pub fn refund_round(env: Env) -> Result<(), Error> {
+        bump_ttl(&env);
         if load_status(&env)? != Status::Active {
             return Err(Error::NotActive);
         }
@@ -371,24 +392,29 @@ impl TandaContract {
     }
 
     pub fn get_config(env: Env) -> Result<Config, Error> {
+        bump_ttl(&env);
         load_config(&env)
     }
 
     pub fn get_round(env: Env) -> Result<Round, Error> {
+        bump_ttl(&env);
         load_round(&env)
     }
 
     pub fn get_status(env: Env) -> Result<Status, Error> {
+        bump_ttl(&env);
         load_status(&env)
     }
 
     pub fn has_paid(env: Env, member: Address) -> Result<bool, Error> {
+        bump_ttl(&env);
         let round = load_round(&env)?;
         Ok(has_paid_round(&round, &member))
     }
 
     /// Live token balance held by this contract.
     pub fn pot_balance(env: Env) -> Result<i128, Error> {
+        bump_ttl(&env);
         let config = load_config(&env)?;
         let client = token::Client::new(&env, &config.token);
         Ok(client.balance(&env.current_contract_address()))
