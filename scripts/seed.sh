@@ -112,6 +112,16 @@ invoke_and_record "payout" stellar contract invoke \
   -- \
   payout
 
+echo "Leaving one contribution in the next round so the pot stays visible"
+first="$(stellar keys address tanda-demo-1)"
+invoke_and_record "contribute-next-tanda-demo-1" stellar contract invoke \
+  --id "$CONTRACT_ID" \
+  --source-account tanda-demo-1 \
+  --network "$NETWORK" \
+  -- \
+  contribute \
+  --member "$first"
+
 echo "Seed complete. Hashes:"
 cat "$HASH_FILE"
 
