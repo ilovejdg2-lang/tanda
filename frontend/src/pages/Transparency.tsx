@@ -20,12 +20,21 @@ export function Transparency() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"todos" | MovementKind>("todos");
   const [copied, setCopied] = useState("");
+  const [ready, setReady] = useState(false);
+  const [pulse, setPulse] = useState(false);
+  const potSeen = useState<{ current: bigint | null }>({ current: null })[0];
 
   const refresh = useCallback(async () => {
     try {
       const [balance, events] = await Promise.all([getPotBalance(), getMovements()]);
+      if (potSeen.current !== null && balance > potSeen.current) {
+        setPulse(true);
+        window.setTimeout(() => setPulse(false), 1200);
+      }
+      potSeen.current = balance;
       setPot(balance);
       setMovements(events);
+      setReady(true);
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo leer la red.");
@@ -57,7 +66,19 @@ export function Transparency() {
   const visible = movements.filter((item) => filter === "todos" || item.kind === filter);
 
   async function copy(value: string) {
-    await navigator.clipboard.writeText(value);
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
     setCopied(value);
     window.setTimeout(() => setCopied(""), 1500);
   }
@@ -75,7 +96,7 @@ export function Transparency() {
         </button>
       </div>
 
-      <section className="card p-6">
+      <section className={`card p-6 ${pulse ? "pay-pulse" : ""}`}>
         <p className="text-sm text-muted">Saldo actual del contrato</p>
         {loading ? (
           <div className="skeleton mt-3 h-12 w-48" />
@@ -127,12 +148,20 @@ export function Transparency() {
         </article>
       </section>
 
-      <p className={`text-sm ${totals.matches ? "text-primary" : "text-gold"}`}>
-        aportado − pagado − reembolsado = saldo del contrato{" "}
-        {totals.matches ? "✓" : "· se actualiza cuando llegan los eventos"}
-      </p>
+      {ready ? (
+        <p className={`text-sm ${totals.matches ? "text-primary" : "text-danger"}`}>
+          aportado − pagado − reembolsado = saldo del contrato {totals.matches ? "✓" : "no cuadra"}
+        </p>
+      ) : null}
 
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? (
+        <div className="card p-4">
+          <p className="text-sm text-danger">{error}</p>
+          <button type="button" className="btn-ghost mt-3 px-4" onClick={() => void refresh()}>
+            Reintentar
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {filters.map((item) => (
@@ -159,8 +188,14 @@ export function Transparency() {
         ) : visible.length === 0 ? (
           <div className="px-5 py-12 text-center">
             <ScrollText className="mx-auto h-8 w-8 text-muted" aria-hidden />
-            <p className="mt-3 font-display text-lg">Todavía no hay movimientos</p>
-            <p className="mt-1 text-sm text-muted">Cuando el grupo aporte, el historial aparecerá aquí.</p>
+            <p className="mt-3 font-display text-lg">
+              {movements.length === 0 ? "Todavía no hay movimientos" : "No hay movimientos de este tipo"}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {movements.length === 0
+                ? "Cuando el grupo aporte, el historial aparecerá aquí."
+                : "Cambia el filtro para ver el resto del historial."}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
