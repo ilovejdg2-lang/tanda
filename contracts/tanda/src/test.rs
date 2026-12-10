@@ -1,1 +1,117 @@
-//! Contract tests are added alongside each behavior.
+use super::*;
+use soroban_sdk::{
+    testutils::{Address as _, Ledger},
+    token::{StellarAssetClient, TokenClient},
+    vec, Address, Env,
+};
+
+struct Fixture {
+    env: Env,
+    contract_id: Address,
+    token_id: Address,
+    members: [Address; 3],
+    contribution: i128,
+    round_secs: u64,
+}
+
+fn setup() -> Fixture {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|ledger| {
+        ledger.timestamp = 1_700_000_000;
+        ledger.sequence_number = 100;
+    });
+
+    let admin = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(admin);
+    let token_id = sac.address();
+    let asset = StellarAssetClient::new(&env, &token_id);
+
+    let members = [
+        Address::generate(&env),
+        Address::generate(&env),
+        Address::generate(&env),
+    ];
+    let contribution: i128 = 100;
+    let round_secs: u64 = 1_000;
+
+    for member in members.iter() {
+        asset.mint(member, &10_000);
+    }
+
+    let contract_id = env.register(TandaContract, ());
+    let client = TandaContractClient::new(&env, &contract_id);
+    client.init(
+        &token_id,
+        &vec![
+            &env,
+            members[0].clone(),
+            members[1].clone(),
+            members[2].clone(),
+        ],
+        &contribution,
+        &round_secs,
+    );
+
+    Fixture {
+        env,
+        contract_id,
+        token_id,
+        members,
+        contribution,
+        round_secs,
+    }
+}
+
+fn client(f: &Fixture) -> TandaContractClient<'_> {
+    TandaContractClient::new(&f.env, &f.contract_id)
+}
+
+fn token(f: &Fixture) -> TokenClient<'_> {
+    TokenClient::new(&f.env, &f.token_id)
+}
+
+fn approve_all(f: &Fixture, amount: i128) {
+    let expiration = f.env.ledger().sequence() + 10_000;
+    for member in f.members.iter() {
+        token(f).approve(member, &f.contract_id, &amount, &expiration);
+    }
+}
+
+fn pot(f: &Fixture) -> i128 {
+    token(f).balance(&f.contract_id)
+}
+
+fn pay_all(f: &Fixture) {
+    let c = client(f);
+    for member in f.members.iter() {
+        c.contribute(member);
+    }
+}
+
+#[test]
+fn all_contribute_then_payout_pays_current_beneficiary_and_advances() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    let t = token(&f);
+
+    let first = f.members[0].clone();
+    let before = t.balance(&first);
+
+    pay_all(&f);
+    assert_eq!(pot(&f), f.contribution * 3);
+    assert_eq!(c.get_round().index, 0);
+
+    c.payout();
+
+    let pot_amount = f.contribution * 3;
+    assert_eq!(t.balance(&first), before - f.contribution + pot_amount);
+    assert_eq!(pot(&f), 0);
+    let round = c.get_round();
+    assert_eq!(round.index, 1);
+    assert_eq!(c.get_status(), Status::Active);
+    assert!(!c.has_paid(&f.members[0]));
+    assert!(!c.has_paid(&f.members[1]));
+    assert!(!c.has_paid(&f.members[2]));
+}
