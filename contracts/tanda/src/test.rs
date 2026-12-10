@@ -374,3 +374,92 @@ fn failed_attempts_leave_the_contract_balance_unchanged() {
     assert_eq!(pot(&f), locked);
     assert_eq!(c.pot_balance(), locked);
 }
+
+#[test]
+fn second_payout_of_the_same_round_fails() {
+    let f = setup();
+    approve_all(&f, f.contribution * 6);
+    let c = client(&f);
+    pay_all(&f);
+    c.payout();
+    assert_eq!(c.get_round().index, 1);
+    let before = pot(&f);
+
+    let err = c.try_payout();
+    assert_eq!(err, Err(Ok(Error::NotAllPaid)));
+    assert_eq!(pot(&f), before);
+    assert_eq!(c.get_round().index, 1);
+}
+
+#[test]
+fn refund_after_everyone_paid_fails() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    pay_all(&f);
+    let before = pot(&f);
+    assert_eq!(before, f.contribution * 3);
+
+    f.env.ledger().with_mut(|ledger| {
+        ledger.timestamp += f.round_secs + 1;
+    });
+
+    let err = c.try_refund_round();
+    assert_eq!(err, Err(Ok(Error::RoundStillFunded)));
+    assert_eq!(pot(&f), before);
+}
+
+#[test]
+fn contribute_after_deadline_fails() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    c.contribute(&f.members[0]);
+    let before = pot(&f);
+
+    f.env.ledger().with_mut(|ledger| {
+        ledger.timestamp += f.round_secs + 1;
+    });
+
+    let err = c.try_contribute(&f.members[1]);
+    assert_eq!(err, Err(Ok(Error::RoundExpired)));
+    assert_eq!(pot(&f), before);
+    assert!(!c.has_paid(&f.members[1]));
+}
+
+#[test]
+fn init_rejects_non_positive_contribution() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(admin);
+    let members = [Address::generate(&env), Address::generate(&env)];
+    let contract_id = env.register(TandaContract, ());
+    let c = TandaContractClient::new(&env, &contract_id);
+
+    let err = c.try_init(
+        &sac.address(),
+        &vec![&env, members[0].clone(), members[1].clone()],
+        &0,
+        &100,
+    );
+    assert_eq!(err, Err(Ok(Error::InvalidContribution)));
+    assert_eq!(c.try_get_config(), Err(Ok(Error::NotInitialized)));
+}
+
+#[test]
+fn payout_after_completion_fails() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    for _ in 0..3 {
+        pay_all(&f);
+        c.payout();
+    }
+    assert_eq!(c.get_status(), Status::Completed);
+    let before = pot(&f);
+
+    let err = c.try_payout();
+    assert_eq!(err, Err(Ok(Error::NotActive)));
+    assert_eq!(pot(&f), before);
+}
