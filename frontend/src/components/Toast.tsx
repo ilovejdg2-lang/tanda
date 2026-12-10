@@ -11,6 +11,8 @@ type ToastItem = {
   title: string;
   detail?: string;
   hash?: string;
+  href?: string;
+  linkLabel?: string;
 };
 
 type ToastContextValue = {
@@ -80,6 +82,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                       rel="noreferrer"
                     >
                       Ver en Stellar Expert
+                      <ExternalLink className="h-3 w-3" aria-hidden />
+                    </a>
+                  ) : null}
+                  {item.href ? (
+                    <a
+                      className="mt-1 inline-flex items-center gap-1 text-xs text-info underline-offset-2 hover:underline"
+                      href={item.href}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {item.linkLabel || "Abrir enlace"}
                       <ExternalLink className="h-3 w-3" aria-hidden />
                     </a>
                   ) : null}

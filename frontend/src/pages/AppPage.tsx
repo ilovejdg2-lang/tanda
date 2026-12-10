@@ -16,7 +16,7 @@ import {
   type TandaStatus,
 } from "../lib/contract";
 import { formatUsdc, fromStroops, remainingLabel, shorten } from "../lib/format";
-import { connectWallet } from "../lib/wallet";
+import { connectWallet, WalletError } from "../lib/wallet";
 
 type Loaded = {
   config: TandaConfig;
@@ -36,10 +36,18 @@ export function AppPage() {
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
   const [pulse, setPulse] = useState(false);
+  const [networkOk, setNetworkOk] = useState(true);
+  const paidSeen = useState<{ current: number | null }>({ current: null })[0];
 
   const refresh = useCallback(async () => {
     try {
       const next = await loadTanda();
+      const paidNow = next.config.members.filter((member) => next.round.paid[member]).length;
+      if (paidSeen.current !== null && paidNow > paidSeen.current) {
+        setPulse(true);
+        window.setTimeout(() => setPulse(false), 1200);
+      }
+      paidSeen.current = paidNow;
       setData(next);
       setError("");
     } catch (err) {
@@ -60,14 +68,14 @@ export function AppPage() {
       const wallet = await connectWallet();
       setAddress(wallet.address);
       setUsdc(await getUsdcBalance(wallet.address));
-      if (
-        wallet.networkPassphrase &&
-        wallet.networkPassphrase !== config.networkPassphrase
-      ) {
+      const matchesTestnet =
+        !wallet.networkPassphrase || wallet.networkPassphrase === config.networkPassphrase;
+      setNetworkOk(matchesTestnet);
+      if (!matchesTestnet) {
         toast.push({
           kind: "error",
           title: "Cambia Freighter a Testnet",
-          detail: "La red activa no es Test SDF Network ; September 2015.",
+          detail: "La red activa no es Test SDF Network ; September 2015. Cambia la red y vuelve a conectar.",
         });
       }
     } catch (err) {
@@ -75,6 +83,8 @@ export function AppPage() {
         kind: "error",
         title: "No se pudo conectar",
         detail: err instanceof Error ? err.message : "Revisa Freighter.",
+        href: err instanceof WalletError ? err.href : undefined,
+        linkLabel: err instanceof WalletError ? err.linkLabel : undefined,
       });
     }
   }
@@ -91,16 +101,19 @@ export function AppPage() {
 
   const contributeReason = useMemo(() => {
     if (!address) return "Conecta Freighter para aportar.";
+    if (!networkOk) return "Cambia Freighter a Testnet para aportar.";
     if (!active) return "La tanda ya terminó.";
     if (!isMember) return "Esta wallet no es miembro de la tanda demo.";
     if (alreadyPaid) return "Ya aportaste en esta ronda.";
     if (expired) return "La ronda venció. Corresponde reembolsar.";
     return "";
-  }, [address, active, isMember, alreadyPaid, expired]);
+  }, [address, networkOk, active, isMember, alreadyPaid, expired]);
 
   const payoutReason = !address
     ? "Conecta Freighter para cobrar el pozo."
-    : !active
+    : !networkOk
+      ? "Cambia Freighter a Testnet para cobrar el pozo."
+      : !active
       ? "La tanda ya terminó."
       : !allPaid
         ? "El pozo se libera cuando todos hayan aportado."
@@ -108,7 +121,9 @@ export function AppPage() {
 
   const refundReason = !address
     ? "Conecta Freighter para reembolsar."
-    : !active
+    : !networkOk
+      ? "Cambia Freighter a Testnet para reembolsar."
+      : !active
       ? "La tanda ya terminó."
       : !expired
         ? "El reembolso solo aplica después del vencimiento."
@@ -221,6 +236,19 @@ export function AppPage() {
       {address ? (
         <p className="font-mono text-xs text-muted">
           Saldo USDC: {usdc.toLocaleString("es-CR", { minimumFractionDigits: 2, maximumFractionDigits: 7 })}
+        </p>
+      ) : (
+        <p className="text-sm text-muted">
+          ¿No tienes Freighter?{" "}
+          <a className="text-info hover:underline" href="https://www.freighter.app/" target="_blank" rel="noreferrer">
+            Instálalo aquí
+          </a>{" "}
+          y usa la red Testnet.
+        </p>
+      )}
+      {address && !networkOk ? (
+        <p className="text-sm text-danger" role="alert">
+          Freighter no está en Testnet. Cambia a Test SDF Network ; September 2015 y vuelve a conectar.
         </p>
       ) : null}
 

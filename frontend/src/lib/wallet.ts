@@ -32,10 +32,27 @@ export async function freighterAvailable(): Promise<boolean> {
   }
 }
 
+export const FREIGHTER_URL = "https://www.freighter.app/";
+
+export class WalletError extends Error {
+  href?: string;
+  linkLabel?: string;
+
+  constructor(message: string, href?: string, linkLabel?: string) {
+    super(message);
+    this.href = href;
+    this.linkLabel = linkLabel;
+  }
+}
+
 export async function connectWallet(): Promise<WalletState> {
   const available = await freighterAvailable();
   if (!available) {
-    throw new Error("Instala Freighter y recarga la página para conectar tu wallet.");
+    throw new WalletError(
+      "Instala Freighter y recarga la página para conectar tu wallet.",
+      FREIGHTER_URL,
+      "Instalar Freighter",
+    );
   }
 
   const allowed = await isAllowed();
