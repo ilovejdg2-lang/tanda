@@ -115,3 +115,39 @@ fn all_contribute_then_payout_pays_current_beneficiary_and_advances() {
     assert!(!c.has_paid(&f.members[1]));
     assert!(!c.has_paid(&f.members[2]));
 }
+
+#[test]
+fn full_cycle_of_n_rounds_ends_completed() {
+    let f = setup();
+    approve_all(&f, f.contribution * 3);
+    let c = client(&f);
+    let t = token(&f);
+
+    let starts: [i128; 3] = [
+        t.balance(&f.members[0]),
+        t.balance(&f.members[1]),
+        t.balance(&f.members[2]),
+    ];
+
+    for expected_index in 0..3u32 {
+        assert_eq!(c.get_round().index, expected_index);
+        pay_all(&f);
+        c.payout();
+        if expected_index < 2 {
+            assert_eq!(c.get_status(), Status::Active);
+            assert_eq!(c.get_round().index, expected_index + 1);
+        }
+    }
+
+    assert_eq!(c.get_status(), Status::Completed);
+    assert_eq!(pot(&f), 0);
+
+    // Each member paid 3 times and received the pot once.
+    let pot_amount = f.contribution * 3;
+    for (i, member) in f.members.iter().enumerate() {
+        assert_eq!(t.balance(member), starts[i] - f.contribution * 3 + pot_amount);
+    }
+
+    let err = c.try_contribute(&f.members[0]);
+    assert_eq!(err, Err(Ok(Error::NotActive)));
+}
